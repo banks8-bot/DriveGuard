@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <!--
-DriveGuard v8 (27 ธ.ค. 2569) — แอปเตือนกล้องตรวจจับความเร็ว ดีไซน์ A · Neon
+DriveGuard v9 (27 ธ.ค. 2569) — แอปเตือนกล้องตรวจจับความเร็ว ดีไซน์ A · Neon
+v9: หน้าตรวจ GPS (แตะป้าย GPS) บอกสาเหตุ+วิธีแก้ตาม iPhone/Android, ตรวจก่อนเริ่มขับ, รองรับ GPS ±150 ม., ตัวเลขนิ่งตอนจอด
 v8: ตรวจทาน logic ทั้งระบบ + error handling (GPS เปิดใหม่เอง, เสียงค้าง, นาฬิกาเปลี่ยน, ข้อมูลเสีย, ขับต่อหลังแอปถูกปิด) รายละเอียดใน PROJECT.md
 v7: โหมดจอ มืด/พอดี/สว่าง · ตั้งความเร็วเตือนเองได้แม้ไม่มีกล้อง (30-160, เลือกความถี่เตือนซ้ำ)
 v6: หน้าเปิดฉากถนนนีออน · พื้นหลังแดชบอร์ดเคลื่อนไหว (สงบลงเองขณะขับ ปิดได้) · วันเวลาแบบมีสี
@@ -42,7 +43,7 @@ input[type=checkbox]{width:24px;min-height:24px;height:24px;flex:none;accent-col
 .top{display:flex;align-items:center;gap:9px;font-size:14px;color:var(--mu)}
 .top img{width:36px;height:36px;border-radius:10px;box-shadow:0 0 16px #7c3aed88}.top b{display:block;font-size:17px;line-height:1.2;color:var(--tx)}.top .nm{flex:1 1 0;min-width:0;overflow:hidden;white-space:nowrap}
 #dt{font-size:13px;font-weight:700}#dt i{font-style:normal;color:var(--c);margin-right:4px}#clk .dg{text-shadow:0 0 .5em color-mix(in srgb,var(--c) 70%,transparent)}body.sun #clk .dg{text-shadow:none}
-#gps{padding:5px 11px;border-radius:99px;border:1px solid var(--line);background:var(--card);font-size:13px;white-space:nowrap}#clk{font-weight:800;font-size:23px;display:inline-flex}
+#gps{min-height:36px;padding:4px 11px;color:var(--mu);font-weight:600;border-radius:99px;border:1px solid var(--line);background:var(--card);font-size:13px;white-space:nowrap}#clk{font-weight:800;font-size:23px;display:inline-flex}
 #gps.ok{color:var(--ok);border-color:var(--ok)}#gps.bad{color:var(--bad);border-color:var(--bad);font-weight:700}
 .gauge{display:grid;place-items:center;min-height:0;position:relative}
 .gauge svg.g{width:min(100%,370px,38dvh);height:auto;overflow:visible}
@@ -118,6 +119,8 @@ label{display:block;font-size:14px;color:var(--mu);margin:12px 0 4px}label.ck{di
 @media (prefers-reduced-motion:reduce){#splash *{animation:none!important}}
 .tabs{display:flex;gap:6px;margin:8px 0}.tabs button{flex:1;min-width:0;font-size:14px;min-height:44px;padding:0 4px}.tabs button[aria-pressed=true]{background:var(--ac);border-color:var(--ac);color:var(--on)}
 .tag{display:inline-block;font-size:12px;border:1px solid var(--line);border-radius:8px;padding:1px 7px;color:var(--mu)}.tag.on{color:var(--ac);border-color:var(--ac)}
+#gpFix{margin:8px 0}#gpFix div{border:1px solid var(--warn);border-radius:14px;padding:12px;font-size:15px;line-height:1.55}#gpFix b{display:block;color:var(--warn);font-size:17px}#gpFix ol{padding-left:22px;margin-top:4px}#gpFix a{color:var(--ac);font-weight:700;display:inline-block;padding:8px 0}#gpFix .good{border-color:var(--ok)}#gpFix .good b{color:var(--ok)}
+.gpr{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line);font-size:15px}.gpr span{color:var(--mu)}.gpr b{text-align:right}
 dialog h3{font-size:16px;margin-top:16px}
 </style>
 </head>
@@ -141,7 +144,7 @@ dialog h3{font-size:16px;margin-top:16px}
 
 <div class="amb"><canvas id="bgFx"></canvas></div>
 <main class="app">
-  <header class="top"><img id="hl" alt=""><span class="nm"><b>DriveGuard</b><span id="dt"></span></span><span id="gps"></span><span id="clk"></span></header>
+  <header class="top"><img id="hl" alt=""><span class="nm"><b>DriveGuard</b><span id="dt"></span></span><button id="gps" aria-label="ตรวจ GPS"></button><span id="clk"></span></header>
   <div class="gauge"><button id="btnTheme"></button>
     <svg class="g" viewBox="0 0 360 330" role="img" aria-label="มาตรวัดความเร็ว">
       <defs><mask id="gm" maskUnits="userSpaceOnUse" x="-10" y="-10" width="380" height="350"><path id="arc" d="M67.2 292.8A159.500 159.500 0 1 1 292.8 292.8" fill="none" stroke="#fff" stroke-width="24" stroke-linecap="round" pathLength="100" stroke-dasharray="100 200" stroke-dashoffset="100"/></mask><radialGradient id="halo"><stop offset=".55" stop-color="#7c3aed" stop-opacity=".5"/><stop offset="1" stop-color="#7c3aed" stop-opacity="0"/></radialGradient></defs>
@@ -172,7 +175,7 @@ dialog h3{font-size:16px;margin-top:16px}
   <label class="ck"><input type="checkbox" id="sNotif">การแจ้งเตือนของเครื่อง</label>
   <label class="ck"><input type="checkbox" id="sFx">พื้นหลังเคลื่อนไหว (สงบลงเองขณะขับ)</label>
   <label class="ck"><input type="checkbox" id="sMirror">สะท้อนกระจกหน้า (HUD)</label>
-  <p id="verInfo" style="margin-top:8px">DriveGuard เวอร์ชัน 8</p><p id="swInfo" ></p>
+  <p id="verInfo" style="margin-top:8px">DriveGuard เวอร์ชัน 9</p><p id="swInfo" ></p>
   <div class="row" style="margin-top:12px"><button id="btnTest">ทดสอบเสียง</button><button data-close class="primary">เสร็จ</button></div>
 </dialog>
 
@@ -197,6 +200,10 @@ dialog h3{font-size:16px;margin-top:16px}
   <label>ถ้ายังเร็วเกิน ให้เตือนซ้ำทุก</label><select id="cuRep"><option value="10">10 วินาที</option><option value="20">20 วินาที</option><option value="30">30 วินาที</option><option value="60">1 นาที</option></select>
   <div class="row" style="margin-top:14px"><button id="cuOff">ปิดการเตือน</button><button data-close class="primary">ใช้ค่านี้</button></div>
 </dialog>
+
+<dialog id="dlgGps"><h2>ตรวจ GPS</h2><div id="gpFix"></div><div id="gpRows"></div>
+  <p style="margin-top:8px">ทดสอบ: ออกไปที่โล่งแล้วเดินเร็ว ๆ 20 ก้าว ความเร็วควรขึ้นราว 4–6 กม./ชม.</p>
+  <div class="row" style="margin-top:12px"><button id="gpCopy">คัดลอกผล</button><button id="gpRun">เริ่มทดสอบ</button><button data-close class="primary">ปิด</button></div></dialog>
 
 <dialog id="dlgTrip"><h2>สรุปการเดินทาง</h2><div class="stats" id="tripStats"></div><div class="row"><button data-close class="primary">ปิด</button></div></dialog>
 <div id="toast" role="status"></div>
@@ -392,7 +399,7 @@ function evaluate(t){
 }
 function onFix(lat,lng,speed,heading,acc,t=Date.now()){
   if(!valid(lat,lng)||!Number.isFinite(acc))return;
-  if(acc>80){S.weak=true;setGps('GPS อ่อน','bad');return}
+  if(acc>150){S.weak=true;setGps(acc>=800?'GPS คร่าว ๆ':'GPS อ่อน','bad');if(!S.real)render();return}
   const p={lat,lng,t,acc}, bad=v=>v==null||!Number.isFinite(v)||v<0;
   if(S.last&&t<S.last.t){S.anchor=null;S.last=null} // เวลาเดินถอยหลัง: เริ่มจับระยะใหม่ ไม่งั้นคำนวณความเร็วไม่ได้
   if(speed>70)speed=null; // เกิน 250 กม./ชม. = ค่า GPS เพี้ยน
@@ -414,6 +421,7 @@ function onFix(lat,lng,speed,heading,acc,t=Date.now()){
     else if(!bad(heading)&&S.heading!=null&&S.fixH&&diff(heading,S.heading)>70)heading=S.heading}
   S.fixH=true;
   if(bad(speed))speed=L?S.speed/3.6:0;
+  if(speed<.6)speed=0; // ต่ำกว่า 2 กม./ชม. คือ GPS แกว่งตอนจอด
   S.speed=Math.round(speed*3.6);
   if(!bad(heading)&&S.speed>=5)S.heading=heading; // ตอนจอดทิศจาก GPS แกว่ง จึงคงค่าเดิม
   if(S.trip){const T=S.trip;if(gap>0&&gap<=5&&S.speed>=5&&currentLimit()){T.lim+=gap;if(!isOver())T.ok+=gap}
@@ -453,7 +461,7 @@ function render(){
   else if(k){const m=Math.round(k.d/10)*10,nm=k.c.name||'กล้องตรวจจับความเร็ว';b=over?'ลดความเร็ว':`กล้อง ${m} ม.`;s=over?`อีก ${m} ม. · ${nm}`:nm;bar=Math.max(0,100-k.d/k.warn*100)}
   else if(over){b='ลดความเร็ว';s=`เกินค่าที่ตั้งเตือนไว้ ${lim} กม./ชม.`}
   else if(!n){b='ยังไม่มีข้อมูลกล้อง';s='กดปุ่ม "กล้อง" แล้วโหลดข้อมูลก่อนออกเดินทาง'}
-  else if(S.watch!=null&&!S.real){b=S.weak?'สัญญาณ GPS อ่อน':'กำลังหาสัญญาณ GPS';s='ยังไม่เตือน ออกไปที่โล่งแล้วรอสักครู่'}
+  else if(S.watch!=null&&!S.real){const rough=GP.raw?.accuracy>=800;b=rough?'ตำแหน่งยังไม่แม่นพอ':S.weak?'สัญญาณ GPS อ่อน':'กำลังหาสัญญาณ GPS';s=rough?'แตะป้าย GPS ด้านบนเพื่อดูวิธีเปิดตำแหน่งที่แม่นยำ':'ยังไม่เตือน ออกไปที่โล่ง หรือแตะป้าย GPS เพื่อตรวจ'}
   else if(!running()&&resume){b='แอปถูกปิดระหว่างขับ';s='แตะ "เริ่มขับ" เพื่อเตือนต่อ ทริปเดิมยังอยู่'}
   else if(running()){const x=nextAhead();b=x?`จุดถัดไป ${(x/1000).toFixed(1)} กม.`:'ไม่มีกล้องในข้อมูล';s=x?'ระยะเส้นตรง · ข้อมูลยังไม่ครบ สังเกตป้ายจริงด้วย':'ข้อมูลยังไม่ครบ สังเกตป้ายจริงด้วย'}
   else{b='พร้อมออกเดินทาง';s=`มีข้อมูลกล้อง ${n.toLocaleString()} จุด (ยังไม่ครบ)`}
@@ -486,6 +494,41 @@ function setCustom(v){cfg.custom=Math.min(160,Math.max(30,Math.round(v)));$('#cu
 function renderStart(){const r=running();$('#btnStart').className=r?'stop':'primary';$('#btnStart').innerHTML=`<svg class="i"><use href="#i-${r?'stop':'play'}"/></svg>${r?'หยุด':'เริ่มขับ'}`}
 function renderTicks(){let h='';for(let v=0;v<=MAXG;v+=20){const a=rad(v/MAXG*270-225),x=180+128*Math.cos(a),y=180+128*Math.sin(a);h+=`<text x="${x.toFixed(1)}" y="${(y+5).toFixed(1)}" style="font-size:14px;fill:var(--mu)">${v}</text>`}$('#ticks').innerHTML=h}
 
+/* ===== GPS CHECK ===== */
+const GP={n:0,raw:null,at:0,err:0,perm:'',test:null,ivs:[]}; // ค่าดิบจากเครื่อง ใช้วินิจฉัยเท่านั้น ไม่ปนกับการเตือน
+const UA=navigator.userAgent, IOS=/iPhone|iPad|iPod/.test(UA)||(/Macintosh/.test(UA)&&navigator.maxTouchPoints>1), ANDROID=/Android/.test(UA), INAPP=(UA.match(/\bLine\/|FBAN|FBAV|Instagram|MicroMessenger/)||[])[0];
+function gpRaw(g){const now=Date.now();if(GP.at&&now>GP.at){GP.ivs.push(now-GP.at);GP.ivs=GP.ivs.slice(-10)}GP.n++;GP.at=now;GP.err=0;GP.raw=g.coords}
+async function gpPerm(){try{GP.perm=(await navigator.permissions.query({name:'geolocation'})).state}catch{GP.perm=''}return GP.perm}
+function gpsProblem(){ // เรียงจากสาเหตุที่ทำให้ใช้ไม่ได้แน่นอนไปหาสาเหตุที่แค่ทำให้ไม่แม่น
+  const li=a=>`<ol>${a.map(x=>`<li>${x}</li>`).join('')}</ol>`;
+  if(!/^https?:$/.test(location.protocol))return['เปิดจากไฟล์ในเครื่อง','มือถือไม่ให้ไฟล์ที่เปิดตรง ๆ ใช้ GPS'+li(['อัป DriveGuard.html ขึ้น GitHub Pages','เปิดลิงก์ที่ขึ้นต้นด้วย https:// ใน Safari หรือ Chrome','เพิ่มลงหน้าจอโฮมจากลิงก์นั้น'])];
+  if(!window.isSecureContext)return['ลิงก์ไม่ปลอดภัย (http)',`GPS ใช้ได้เฉพาะ https<br><a href="${esc(location.href.replace(/^http:/,'https:'))}">เปิดแบบ https</a>`];
+  if(!navigator.geolocation)return['เบราว์เซอร์นี้ไม่รองรับ GPS','เปิดลิงก์นี้ใน Safari หรือ Chrome'];
+  if(INAPP&&!GP.n){const u=new URL(location.href);u.searchParams.set('openExternalBrowser','1');return['เปิดอยู่ในแอปแชท/โซเชียล','เบราว์เซอร์ในแอปมักปิด GPS'+(INAPP.startsWith('Line')?`<br><a href="${esc(u.href)}">เปิดในเบราว์เซอร์หลัก</a>`:li(['แตะเมนู ⋯ หรือปุ่มแชร์','เลือก "เปิดใน Safari/Chrome"']))]}
+  if(GP.err===1||GP.perm==='denied')return['ยังไม่อนุญาตตำแหน่ง',IOS?li(['ตั้งค่า → ความเป็นส่วนตัวและความปลอดภัย → บริการหาตำแหน่งที่ตั้ง → เปิด','เลื่อนลงไปที่ "เว็บไซต์ Safari" → เลือก "ขณะใช้แอป" และเปิด "ตำแหน่งที่แม่นยำ"','ปิดแอป DriveGuard แล้วเปิดใหม่ กดอนุญาต']):li(['ปัดแถบด้านบนลงมา เปิด "ตำแหน่ง"','เปิดลิงก์ใน Chrome แตะไอคอนหน้าลิงก์ → สิทธิ์ → ตำแหน่ง → อนุญาต','ตั้งค่า → แอป → Chrome → สิทธิ์ → ตำแหน่ง → อนุญาต และเปิด "ใช้ตำแหน่งที่แม่นยำ"','ปิดแอป DriveGuard แล้วเปิดใหม่'])];
+  if(GP.err===2&&!GP.n)return['เครื่องหาตำแหน่งไม่ได้',li(['เปิด "ตำแหน่ง" ของเครื่อง และปิดโหมดเครื่องบิน','ปิดโหมดประหยัดพลังงาน','ออกไปที่โล่งแล้วรอ 1 นาที'])];
+  if(GP.raw&&GP.raw.accuracy>=800)return['ได้ตำแหน่งแบบคร่าว ๆ',`คลาดเคลื่อน ±${(GP.raw.accuracy/1000).toFixed(1)} กม. ใช้เตือนไม่ได้`+(IOS?li(['ตั้งค่า → ความเป็นส่วนตัวและความปลอดภัย → บริการหาตำแหน่งที่ตั้ง → เว็บไซต์ Safari','เปิด "ตำแหน่งที่แม่นยำ"']):li(['ตั้งค่า → แอป → Chrome → สิทธิ์ → ตำแหน่ง','เปิด "ใช้ตำแหน่งที่แม่นยำ"']))];
+  if(GP.raw&&GP.raw.accuracy>150)return['สัญญาณ GPS อ่อน',`คลาดเคลื่อน ±${Math.round(GP.raw.accuracy)} ม.`+li(['ออกจากอาคารหรือลานจอดใต้ตึก','วางมือถือใกล้กระจกหน้า ไม่วางในช่องเก็บของ','รอ 1–2 นาที'])];
+  return null;
+}
+function renderGps(){
+  if(!$('#dlgGps').open)return;const p=gpsProblem(),c=GP.raw,ago=GP.at?Math.max(0,Math.round((Date.now()-GP.at)/1000)):null,iv=GP.ivs.length?(GP.ivs.reduce((a,b)=>a+b,0)/GP.ivs.length/1000).toFixed(1):null,run=GP.test!=null||S.watch!=null;
+  const ok=v=>v!=null&&Number.isFinite(v)&&v>=0;
+  const html=p?`<div><b>${p[0]}</b>${p[1]}</div>`:c&&ago<10?`<div class="good"><b>GPS ใช้งานได้</b>คลาดเคลื่อน ±${Math.round(c.accuracy)} ม.${c.accuracy>30?' ออกที่โล่งจะแม่นขึ้น':''}</div>`:run?'<div><b>กำลังหาสัญญาณ…</b>ครั้งแรกอาจใช้เวลาถึง 1 นาที ควรอยู่ที่โล่ง</div>':'<div><b>ยังไม่ได้ทดสอบ</b>กด "เริ่มทดสอบ" แล้วกดอนุญาตเมื่อมือถือถาม</div>';
+  if($('#gpFix').dataset.h!==html){$('#gpFix').dataset.h=html;$('#gpFix').innerHTML=html} // วาดใหม่เฉพาะเมื่อเปลี่ยน ไม่งั้นกดลิงก์ไม่ติด
+  GP.rows=[['สิทธิ์ตำแหน่ง',GP.n?'อนุญาตแล้ว':{granted:'อนุญาตแล้ว',denied:'ไม่อนุญาต',prompt:'ยังไม่ได้ถาม'}[GP.perm]||'ไม่ทราบ'],['ความแม่นยำ',c?`±${Math.round(c.accuracy)} ม.`:'-'],['ความเร็วจากเครื่อง',c?(ok(c.speed)?(c.speed*3.6).toFixed(1)+' กม./ชม.':'เครื่องไม่ส่ง (แอปคำนวณเอง)'):'-'],['ทิศทาง',c?(ok(c.heading)?Math.round(c.heading)+'°':'ยังไม่เคลื่อนที่'):'-'],['พิกัด',c?`${c.latitude.toFixed(5)}, ${c.longitude.toFixed(5)}`:'-'],['อัปเดต',GP.n?`${GP.n} ครั้ง${iv?` · ทุก ${iv} วิ`:''} · ล่าสุด ${ago} วิก่อน`:'ยังไม่ได้รับ']];
+  $('#gpRows').innerHTML=GP.rows.map(([a,b])=>`<div class="gpr"><span>${a}</span><b>${b}</b></div>`).join('');
+  $('#gpRun').textContent=GP.test!=null?'หยุดทดสอบ':'เริ่มทดสอบ';$('#gpRun').style.display=S.watch!=null?'none':'';
+}
+function gpStop(){if(GP.test!=null){navigator.geolocation.clearWatch(GP.test);GP.test=null}}
+function gpTest(){
+  if(GP.test!=null){gpStop();return renderGps()}
+  if(!navigator.geolocation||!window.isSecureContext)return renderGps();
+  GP.err=0;GP.n=0;GP.raw=null;GP.at=0;GP.ivs=[];
+  GP.test=navigator.geolocation.watchPosition(g=>{gpRaw(g);renderGps()},e=>{GP.err=e.code;if(e.code===1)gpStop();gpPerm().then(renderGps)},{enableHighAccuracy:true,maximumAge:0,timeout:20000});renderGps();
+}
+async function showGps(){show('#dlgGps');renderGps();await gpPerm();renderGps()}
+
 /* ===== DRIVE ===== */
 async function keepAwake(){
   if(S.wake&&!S.wake.released)return;const gen=S.gen;
@@ -507,12 +550,13 @@ function openWatch(){
   if(S.watch!=null)navigator.geolocation.clearWatch(S.watch);const gen=S.gen;
   S.watch=navigator.geolocation.watchPosition(g=>{
       if(gen!==S.gen)return; // ค่าที่ส่งมาหลังกดหยุด
+      gpRaw(g);
       // เทียบกับความหน่วงต่ำสุดที่เคยเห็น เพราะนาฬิกา GPS กับเครื่องอาจต่างกันอยู่แล้ว · เกิน 3 ครั้งแปลว่านาฬิกาเปลี่ยน ไม่ใช่ค่าเก่า
       const lag=Date.now()-g.timestamp;if(lag-S.lag>10000&&S.stale<3){S.stale++;return}
       S.lag=S.stale>=3?lag:Math.min(S.lag,lag);S.stale=0;
       const c=g.coords;safe('ประมวลผล GPS',()=>onFix(c.latitude,c.longitude,c.speed,c.heading,c.accuracy))},
-    e=>{if(gen!==S.gen)return;
-      if(e.code===1){const moving=!!S.real;stop(false);toast('กรุณาอนุญาตตำแหน่งในตั้งค่าเครื่อง แล้วกดเริ่มใหม่');if(moving){beep(3,440);say('ตำแหน่งถูกปิด ระบบหยุดเตือนแล้ว')}}
+    e=>{if(gen!==S.gen)return;GP.err=e.code;
+      if(e.code===1){const moving=!!S.real;stop(false);showGps();if(moving){beep(3,440);say('ตำแหน่งถูกปิด ระบบหยุดเตือนแล้ว')}}
       else if(!S.real){setGps('รอสัญญาณ GPS','bad')}},
     {enableHighAccuracy:true,maximumAge:0,timeout:15000});
 }
@@ -522,8 +566,8 @@ function start(){
     if(S.watch!=null&&Math.abs(now-S.startAt)<800)return; // แตะเบิ้ลตอนเริ่ม
     if(S.watch!=null&&S.speed>10&&!S.lost&&Math.abs(now-S.stopTap)>4000){S.stopTap=now;return toast('รถยังวิ่งอยู่ แตะ "หยุด" อีกครั้งเพื่อปิดการเตือน')}
     return stop()}
-  if(!window.isSecureContext)return toast('GPS ใช้ได้เฉพาะเมื่อเปิดผ่าน https');
-  if(!navigator.geolocation)return toast('เครื่องนี้ไม่รองรับ GPS');
+  if(!/^https?:$/.test(location.protocol)||!window.isSecureContext||!navigator.geolocation)return showGps(); // รู้แน่ว่าใช้ไม่ได้ บอกวิธีแก้เลย
+  gpStop();GP.err=0;GP.n=0;GP.raw=null;GP.at=0;GP.ivs=[];
   unlockAudio(resume?'เตือนต่อแล้ว ขับขี่ปลอดภัย':cams().length?'เริ่มการเดินทาง ขับขี่ปลอดภัย':'ยังไม่มีข้อมูลกล้อง ระบบจะเตือนเฉพาะความเร็วที่ตั้งไว้');
   if(cfg.notif)safe('แจ้งเตือน',()=>window.Notification?.requestPermission?.()?.catch?.(()=>{}));
   navigator.storage?.persist?.().catch(()=>{}); // ขอไม่ให้ระบบลบจุดที่เพิ่มเอง
@@ -649,6 +693,9 @@ function handleEvents(){
   $('#dlgSpd').onclick=e=>{const d=e.target.dataset.d;if(d)setCustom(cfg.custom+ +d)};$('#cuR').oninput=e=>setCustom(+e.target.value);
   $('#cuRep').onchange=e=>{cfg.rep=+e.target.value;save('dg2_cfg',cfg)};$('#cuOff').onclick=()=>{cfg.road=0;save('dg2_cfg',cfg);applyCfg();$('#dlgSpd').close();toast('ปิดเตือนความเร็วแล้ว')};
   $('#btnSet').onclick=()=>open('#dlgSet');$('#btnPoints').onclick=()=>open('#dlgPoints');
+  $('#gps').onclick=()=>{if(S.speed>10&&!S.demo&&!S.lost)return toast('จอดรถก่อนจึงเปิดเมนูได้');showGps()};
+  $('#gpRun').onclick=gpTest;$('#dlgGps').addEventListener('close',gpStop);setInterval(renderGps,1000);
+  $('#gpCopy').onclick=async()=>{const p=gpsProblem(),t=['DriveGuard v9 ผลตรวจ GPS',p?'ปัญหา: '+p[0]:'ไม่พบปัญหา',...(GP.rows||[]).filter(x=>x[0]!=='พิกัด').map(x=>x.join(': ')),location.protocol+' '+UA].join('\n');try{await navigator.clipboard.writeText(t);toast('คัดลอกแล้ว (ไม่รวมพิกัด)')}catch{toast('คัดลอกไม่ได้ ให้ถ่ายภาพหน้าจอแทน')}};
   $('#btnHist').onclick=()=>open('#dlgHist');
   $('#btnHistClr').onclick=e=>{const b=e.target;if(!hist.length)return;if(!b.dataset.sure){b.dataset.sure=1;b.textContent='ยืนยันล้างทั้งหมด';setTimeout(()=>{delete b.dataset.sure;b.textContent='ล้างประวัติ'},4000);return}hist=[];save('dg5_hist',hist);delete b.dataset.sure;b.textContent='ล้างประวัติ';renderHist();render()};
   $$('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
