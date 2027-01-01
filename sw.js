@@ -1,7 +1,7 @@
 // ไฟล์เสริม (ไม่บังคับ): วางข้าง DriveGuard.html เพื่อให้เปิดแอปได้ตอนไม่มีเน็ต
 // ตอบจากเครื่องก่อนแล้วอัปเดตเบื้องหลัง: เน็ตอ่อนระหว่างทางต้องไม่ทำให้แอปค้างหน้าโหลด
 // ชื่อไฟล์แอปส่งมาทาง ?page= จึงเปลี่ยนชื่อไฟล์ HTML ได้โดยไม่ต้องแก้ที่นี่
-const C='driveguard-v12',PAGE=new URL(new URL(self.location).searchParams.get('page')||'./',self.location).href;
+const C='driveguard-v13',PAGE=new URL(new URL(self.location).searchParams.get('page')||'./',self.location).href;
 // ดูแลเฉพาะหน้าแอปนี้ ไม่แตะแอปอื่นที่วางโฟลเดอร์เดียวกัน · cache:'reload' กันได้ไฟล์เก่าจากแคชของ GitHub Pages
 const mine=u=>{const x=new URL(u);return x.origin+x.pathname===PAGE};
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.add(new Request(PAGE,{cache:'reload'}))));self.skipWaiting()});
