@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <!--
-DriveGuard v13 (1 ม.ค. 2570) — แอปเตือนกล้องตรวจจับความเร็ว ดีไซน์ A · Neon
+DriveGuard v14 (1 ม.ค. 2570) — แอปเตือนกล้องตรวจจับความเร็ว ดีไซน์ A · Neon
+v14: ตรวจทานรอบสาม แก้ทริปหาย เสียงค้าง เวลาพัก M6 และหน้าต่างซ้อน
 v13: อัปเดตจุดกล้อง 71 จุด + ช่วงถนน M6/ขุนตาน · ความเร็วจำกัดและทิศของกล้อง
 v12: โลโก้ใหม่ · เสียงพูดไทยฝังในแอป (Android ที่ติดตั้งแล้วมีเสียงเองไม่ต้องแตะ) · ตรวจทานรอบสอง · สำรอง/กู้คืนข้อมูล
 v11: ปุ่มเริ่ม/จบทริป · จอดพักไม่จบทริป แยกเวลาขับกับเวลาพัก · ทริปค้างข้ามวันถามก่อน
@@ -186,7 +187,7 @@ dialog h3{font-size:16px;margin-top:16px}
   <label class="ck"><input type="checkbox" id="sFx">พื้นหลังเคลื่อนไหว (สงบลงเองขณะขับ)</label>
   <label class="ck"><input type="checkbox" id="sMirror">สะท้อนกระจกหน้า (HUD)</label>
   <div class="row" style="margin-top:12px"><button id="btnBak">สำรองข้อมูล</button><button id="btnRes">กู้คืน</button></div><input type="file" id="fileBak" accept=".json,application/json" hidden>
-  <p id="verInfo" style="margin-top:8px">DriveGuard เวอร์ชัน 13 · เสียงพูด: MakHamTTS โดย PyThaiNLP (Apache 2.0)</p><p id="swInfo" ></p>
+  <p id="verInfo" style="margin-top:8px">DriveGuard เวอร์ชัน 14 · เสียงพูด: MakHamTTS โดย PyThaiNLP (Apache 2.0)</p><p id="swInfo" ></p>
   <div class="row" style="margin-top:12px"><button id="btnTest">ทดสอบเสียง</button><button data-close class="primary">เสร็จ</button></div>
 </dialog>
 
@@ -243,10 +244,11 @@ const safe=(where,fn)=>{try{return fn()}catch(e){fail(e,where)}}; // เสี�
 const LIMITS=[0,60,80,90,100,120], MAXG=160;
 const cfg=Object.assign({dist:0,tol:0,road:0,voice:true,src:'app',fx:true,auto:true,old:true,notif:true,theme:'dark',custom:110,rep:20,mirror:false},load('dg2_cfg',{}));
 if(cfg.sun){cfg.theme='light'}delete cfg.sun; // ค่าจาก v6 ลงไป
-{const pick=(k,list,d)=>{if(!list.includes(cfg[k]))cfg[k]=d};pick('dist',[0,500,800,1000,1500],0);pick('tol',[0,3,5],0);pick('rep',[10,20,30,60],20);pick('src',['app','phone'],'app');
- if(!(cfg.road>=30&&cfg.road<=160))cfg.road=0;if(!(cfg.custom>=30&&cfg.custom<=160))cfg.custom=110;for(const k of ['voice','fx','auto','old','notif','mirror'])cfg[k]=!!cfg[k]}
-const THEMES={dark:['มืด','#070418'],mid:['พอดี','#2a2752'],light:['สว่าง','#dff5fb']};if(!THEMES[cfg.theme])cfg.theme='dark';
-if(cfg.road&&!LIMITS.includes(cfg.road))cfg.custom=cfg.road;
+const THEMES={dark:['มืด','#070418'],mid:['พอดี','#2a2752'],light:['สว่าง','#dff5fb']};
+function fixCfg(){const pick=(k,list,d)=>{if(!list.includes(cfg[k]))cfg[k]=d};pick('dist',[0,500,800,1000,1500],0);pick('tol',[0,3,5],0);pick('rep',[10,20,30,60],20);pick('src',['app','phone'],'app');
+ if(!(cfg.road>=30&&cfg.road<=160))cfg.road=0;if(!(cfg.custom>=30&&cfg.custom<=160))cfg.custom=110;for(const k of ['voice','fx','auto','old','notif','mirror'])cfg[k]=!!cfg[k]
+ if(!Object.hasOwn(THEMES,cfg.theme))cfg.theme='dark';if(cfg.road&&!LIMITS.includes(cfg.road))cfg.custom=cfg.road}
+fixCfg();
 // จุดกล้องในไทยจาก © OpenStreetMap contributors (ODbL) ณ 27 ธ.ค. 2569 10:42 น. · [รหัส OSM, lat, lng, จำกัด(0=ไม่ระบุ), 1=ระบุว่าเป็นกล้องไฟแดง]
 const SEED_AT=Date.UTC(2027,0,1,10,26), SEED=[
  [9350381605,19.8344546,99.7846336,90,50,0],
@@ -337,21 +339,25 @@ const CLIPS={"zone":"//NExAASIeJQAUlAAJzn6ggQIEaNGjbn1BQCYbJ9hnggBuC8G4vaGKHYAAA
 const acOk=()=>!!ac&&ac.state==='running'&&!S.acBad;
 const canTTS=()=>!!window.speechSynthesis&&(navigator.userActivation?navigator.userActivation.hasBeenActive:!!S.tapped);
 const newAc=()=>{ac=new (window.AudioContext||window.webkitAudioContext)();S.acBad=false;S.ct=-1;S.ctN=0};
-async function loadClips(){for(const k in CLIPS)if(!BUF[k])try{BUF[k]=await ac.decodeAudioData(Uint8Array.from(atob(CLIPS[k]),c=>c.charCodeAt(0)).buffer)}catch(e){console.warn('clip',k,e)}}
+let clipBusy=false;
+async function loadClips(){if(clipBusy||!ac)return;clipBusy=true;for(const k in CLIPS)if(!BUF[k])try{BUF[k]=await ac.decodeAudioData(Uint8Array.from(atob(CLIPS[k]),c=>c.charCodeAt(0)).buffer)}catch(e){console.warn('clip',k,e)}clipBusy=false}
+const needClips=()=>Object.keys(CLIPS).some(k=>!BUF[k]);
 function stopClips(){for(const x of vq)try{x.stop()}catch{}vq=[];vEnd=0}
-function playClips(ks,wait=0){let t=ac.currentTime+.03+wait;for(const k of ks){const x=ac.createBufferSource();x.buffer=BUF[k];x.connect(ac.destination);x.start(t);t+=BUF[k].duration;vq.push(x)}vEnd=t}
+function playClips(ks,wait=0){if(vEnd<=ac.currentTime)vq=[];let t=ac.currentTime+.03+wait;for(const k of ks){const x=ac.createBufferSource();x.buffer=BUF[k];x.connect(ac.destination);x.start(t);t+=BUF[k].duration;vq.push(x)}vEnd=t}
 const distKey=d=>d>=1350?'d1500':d>=950?'d1000':'d'+Math.min(900,Math.max(200,Math.round(d/100)*100));
 const limKey=l=>CLIPS['l'+l]?['l'+l]:[];
 // iPhone บางรุ่นหลังสลับแอป ช่องเสียงขึ้นว่าทำงานแต่เวลาไม่เดิน = เงียบสนิท ต้องสร้างใหม่
-function audioHealth(){if(!ac||document.hidden)return;if(ac.state!=='running'){S.ctN=0;S.ct=-1;ac.resume()?.catch?.(()=>{});return}
-  S.ctN=ac.currentTime===S.ct?S.ctN+1:0;S.ct=ac.currentTime;if(S.ctN>=3){try{ac.close()?.catch?.(()=>{})}catch{}newAc();stopClips()}}
+function audioHealth(){if(!ac||document.hidden)return;if(ac.state!=='running'){S.ctN=0;S.ct=-1;if(vq.length)stopClips();ac.resume()?.catch?.(()=>{});return} // เสียงถูกพัก (สายเข้า): ทิ้งประโยคค้าง ไม่งั้นกลับมาจะพูดระยะเก่าที่ผ่านไปแล้ว
+  if(needClips()&&(S.clipTry=(S.clipTry||0)+1)<=60&&S.clipTry%5===0)loadClips();
+  S.ctN=ac.currentTime===S.ct?S.ctN+1:0;S.ct=ac.currentTime;if(S.ctN>=3){try{ac.close()?.catch?.(()=>{})}catch{}stopClips();newAc();loadClips()}}
 function unlockAudio(text=''){ // iOS ให้มีเสียงเฉพาะที่เริ่มจากการแตะ จึงพูดประโยคแรกในจังหวะแตะนี้เลย
   safe('เสียง',()=>{if(navigator.audioSession)navigator.audioSession.type='transient'; // ให้เพลง/นำทางเบาลงชั่วครู่แทนที่จะหยุด
-    if(!ac||ac.state==='closed')newAc();if(!BUF.cam)loadClips();ac.resume()?.catch?.(()=>{})});
+    if(!ac||ac.state==='closed')newAc();if(needClips())loadClips();ac.resume()?.catch?.(()=>{})});
   if(!window.speechSynthesis)return;
   if(cfg.voice&&text&&cfg.src==='phone'){speechSynthesis.cancel();speakNow(text)}else safe('เสียงพูด',()=>{const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u)});
 }
-function beep(n=1,f=900,vol=.6){safe('เสียงบี๊บ',()=>{if(!ac)return;if(ac.state!=='running')ac.resume()?.catch?.(()=>{}); // สายโทรเข้าทำให้เสียงถูกพักไว้
+function beep(n=1,f=900,vol=.6){safe('เสียงบี๊บ',()=>{if(!ac)return;
+  if(ac.state!=='running'){const a=ac,t0=performance.now();a.resume()?.then?.(()=>{if(a===ac&&a.state==='running'&&performance.now()-t0<800)beep(n,f,vol)})?.catch?.(()=>{});return} // เสียงถูกพัก: ดังทันทีที่กลับมา แต่ถ้าช้าเกินไปให้ทิ้ง ไม่ให้บี๊บเก่ามาดังรวมกัน
   for(let i=0;i<n;i++){const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+i*.22;o.type='triangle';o.frequency.value=f;g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.01,t+.17);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.18)}})}
 function speakNow(text){sayT=0;safe('เสียงพูด',()=>{sayAt=Date.now();utter=new SpeechSynthesisUtterance(text);utter.lang='th-TH'; // เก็บอ้างอิงไว้ ไม่งั้นบางเครื่องตัดเสียงกลางคำ
   utter.onerror=e=>{if(!['interrupted','canceled'].includes(e.error))beep(2,1100)}; // พูดไม่ได้ก็ต้องมีเสียงแทน
@@ -393,7 +399,7 @@ function scan(){
     }
     if((d<=warn+(c.est?300:0)||st)&&(!best||d<best.d))best={c,d}; // เตือนแล้วให้เห็นต่อจนผ่าน แม้ชะลอจนระยะเตือนหดลง
   }
-  if(best){best.warn=warn;best.limit=best.c.limit||cams().find(x=>x.limit&&dist(x,best.c)<200)?.limit||0}
+  if(best){best.warn=warn;best.limit=best.c.limit||cams().find(x=>x.limit&&dist(x,best.c)<200&&(x.dir==null||S.heading==null||diff(x.dir,S.heading)<=70))?.limit||0}
   if(passed&&!(best&&best.d<250))beep(1,520,.3);
   return best;
 }
@@ -402,7 +408,8 @@ function offRoad(list,p,h,max){let m=1e9;for(const g of list){const lo=Math.min(
   if(h!=null){const d=diff(h,g.h);if(Math.min(d,180-d)>35)continue}const d=offSeg(g,p);if(d<m){m=d;if(m<max*.3)break}}return m}
 const zoneLimit=()=>S.zone&&S.zone.limit&&(!S.zone.until||Date.now()<S.zone.until)?S.zone.limit:0;
 function trackZone(p){
-  if(S.zone){const d=offRoad(S.zone._a,p,null,60);S.zOut=d>Math.max(90,p.acc*2)?S.zOut+1:0;if(S.zOut>=4){S.zone=null;S.zN=0}return}
+  if(S.zone){const d=offRoad(S.zone._a,p,S.speed>=15?S.heading:null,60); // เลี้ยวออกทางลาด = ทิศไม่ตรงแนวถนน แม้ยังอยู่ใกล้ (M6 ซ้อนเหนือมิตรภาพ)
+    S.zOut=d>Math.max(90,p.acc*2)?S.zOut+1:0;if(S.zOut>=4){S.zone=null;S.zN=0;S.overAt=-1e9}return}
   if(S.heading==null||S.speed<30||p.acc>25){S.zN=0;return}
   for(const z of ZONES){if(!z._a){z._a=segs(z.all);z._e=z.all===z.enter?z._a:segs(z.enter)}
     if(offRoad(z._e,p,S.heading,z.id==='m6'?22:45)<=(z.id==='m6'?22:45)){S.zN=S.zId===z.id?S.zN+1:1;S.zId=z.id;S.zMiss=0;
@@ -462,11 +469,13 @@ function onFix(lat,lng,speed,heading,acc,t=Date.now()){
   if(!bad(heading)&&S.speed>=3)S.heading=heading; // ตอนจอดทิศจาก GPS แกว่ง จึงคงค่าเดิม
   if(S.watch!=null)autoTrip(t);
   if(S.trip){const T=S.trip;if(gap>0&&gap<=5&&S.speed>=5&&currentLimit()){T.lim+=gap;if(!isOver())T.ok+=gap}
-    const run=L&&gap>0&&((S.speed>=3&&gap<900)||(gap>=30&&gap<14400&&step/gap>3)); // สลับไปแอปอื่นหรือแอปถูกปิดขณะรถวิ่ง: เชื่อมช่วงที่หายด้วยระยะเส้นตรง
-    if(run)T.mv=(T.mv||0)+gap*1000; // เวลาขับจริง ที่เหลือคือเวลาพัก
+    const long=gap>=30&&gap<14400,far=long&&step/gap>3,slow=long&&!far&&step>Math.max(50,acc+L.acc),run=L&&gap>0&&((S.speed>=3&&gap<30)||far||slow); // สลับไปแอปอื่นหรือแอปถูกปิดขณะรถวิ่ง: เชื่อมช่วงที่หายด้วยระยะเส้นตรง
+    if(run)T.mv=(T.mv||0)+1000*(slow?Math.min(gap,step/Math.max(3,S.speed/3.6)):gap); // หายไปนานแต่ขยับนิดเดียว = ส่วนใหญ่จอดพัก นับเวลาขับเท่าที่ระยะทางบอก
+    // เวลาขับจริง ที่เหลือคือเวลาพัก
     if(run&&!jumped)T.m+=step; // ออกจากอุโมงค์: นับระยะเส้นตรงที่หายไปด้วย
     if(acc<=30)T.max=Math.max(T.max,Math.min(S.speed,S.prevV??0)); // ต้องเห็นสองครั้งติดจึงนับเป็นความเร็วสูงสุด
     S.prevV=S.speed;T.t1=Math.max(T.t1,t)}
+  if(S.zone&&(gap>600||jumped))S.zone=null; // หายไปนาน: ตัดสินใหม่ว่ายังอยู่บนช่วงนั้นไหม
   const back=S.lost;S.pos=S.last=p;S.real=Date.now();S.lost=false;S.weak=false;
   if(back&&S.saidLost){S.saidLost=false;say('สัญญาณ GPS กลับมาแล้ว',false,['back'])}
   setGps(S.demo?'ทดลอง':`GPS ±${Math.round(acc)} ม.`,'ok');
@@ -485,13 +494,13 @@ function autoTrip(t){
 function beginTrip(t=Date.now()){
   if(oldTrip){keepTrip(oldTrip);oldTrip=null;if($('#dlgOld').open)$('#dlgOld').close()} // ยังไม่ได้ตอบเรื่องทริปเก่า: เก็บเข้าประวัติก่อน ห้ามหาย
   S.trip=newTrip();S.trip.t0=S.trip.t1=t;S.hold=false;S.openAt=Date.now();saveLive();safe('กันจอดับ',keepAwake);say('เริ่มบันทึกการเดินทาง ขับขี่ปลอดภัย',false,['trip'])}
-function endTrip(){const T=S.trip;if(!T||S.demo)return;
+function endTrip(){const T=S.trip;if(!T||S.demo)return;if(S.second)return toast('เปิดซ้อนอยู่ ให้จบทริปที่หน้าต่างแรก');
   if(S.moveT>=T.t0)T.t1=Math.min(T.t1,S.moveT);S.trip=null;S.hold=true;S.endTap=0;keepTrip(T);render(); // เวลาหลังจอดครั้งสุดท้ายไม่นับเป็นเวลาเดินทาง
   if(T.m<=200)return toast('ทริปสั้นกว่า 200 เมตร ไม่ได้บันทึก');
   const d=drv(T);$('#tripStats').innerHTML=[['ระยะทาง',km(T.m)+' กม.'],['เวลาขับ',fmtT(d)],['เวลาพัก',fmtT(rest(T))],['เฉลี่ยขณะขับ',d>5000?Math.round(T.m/d*3600)+' กม./ชม.':'-'],['ความเร็วสูงสุด',T.max+' กม./ชม.'],['ขับไม่เกินกำหนด',pct(T)]].map(([a,b])=>`<div>${a}<b>${b}</b></div>`).join('');
   if(S.speed<=15)show('#dlgTrip');else toast(`บันทึกทริปแล้ว ${km(T.m)} กม.`)}
 function tripTap(){
-  if(!S.trip){if(S.watch==null){go(true);if(S.watch==null)return}beginTrip();render();return}
+  if(!S.trip){if(S.watch==null){go(true);if(S.watch==null)return}if(!S.trip)beginTrip();render();return} // go() อาจดึงทริปที่ค้างกลับมาแล้ว ห้ามสร้างทับ
   const n=Date.now();if(Math.abs(n-S.endTap)<4000)return endTrip();S.endTap=n;renderTrip();setTimeout(renderTrip,4100)} // แตะซ้ำกันพลาด
 function renderTrip(){const b=$('#btnTrip'),T=S.trip,ask=T&&Math.abs(Date.now()-S.endTap)<4000;b.hidden=!!S.demo;
   const k=T?(ask?'ask':'on'):'off';if(b.dataset.k===k)return;b.dataset.k=k;b.className=T?'stop':'primary';b.innerHTML=`<svg class="i"><use href="#i-${T?'stop':'play'}"/></svg>${T?(ask?'แตะอีกครั้งเพื่อจบทริป':'จบทริป'):'เริ่มทริป'}`}
@@ -502,6 +511,7 @@ function watchdog(){
   if(now<S.real)S.real=now;if(now<S.startAt)S.startAt=now;if(now<S.rewatch)S.rewatch=0;
   if(now<S.moveAt)S.moveAt=now;
   if(S.wake&&now-Math.max(S.moveAt,S.startAt,S.openAt)>PARK){S.wake.release?.().catch(()=>{});S.wake=null} // จอดนาน: เลิกค้างจอเพื่อประหยัดแบต ทริปยังนับต่อ
+  if(S.speed>=12&&(!S.wake||S.wake.released)&&now-(S.wakeAt||0)>30000){S.wakeAt=now;keepAwake()} // แบตต่ำ/ระบบปลดล็อกจอเอง: ขอใหม่ระหว่างขับ
   const quiet=now-(S.real||S.startAt);
   if(!S.lost&&quiet>(!S.real?30000:S.speed<5?45000:8000)){ // จอดนิ่งบางเครื่องส่งตำแหน่งห่างลงเอง ไม่ใช่สัญญาณหาย
     S.lost=true;S.target=null;S.buf=[];setGps('GPS ขาดหาย','bad');S.saidLost=!S.real||S.speed>=5;if(S.saidLost){beep(2,440);say(S.real?'สัญญาณ GPS ขาดหาย ระบบหยุดเตือนชั่วคราว':'ยังหาสัญญาณ GPS ไม่ได้ ระบบยังไม่เตือน',false,[S.real?'lost':'nofix'],.45)} /* จอดพักแล้วเครื่องหยุดส่งตำแหน่ง ไม่ต้องร้องเตือน */ render()}
@@ -594,7 +604,8 @@ async function keepAwake(){
   finally{S.waking=false}}
 const newTrip=()=>({m:0,max:0,over:0,lim:0,ok:0,mv:0,t0:Date.now(),t1:Date.now()});
 function keepTrip(T){if(S.second)return;if(okTrip(T)&&T.m>200){delete T.p; // ประวัติไม่เก็บตำแหน่ง
-  hist.push(T);hist=hist.slice(-200);save('dg5_hist',hist)}try{localStorage.removeItem('dg5_live')}catch{}}
+  hist.push(T);hist=hist.slice(-200);if(!save('dg5_hist',hist))return} // บันทึกไม่ลง: เก็บสำเนา dg5_live ไว้กู้ตอนเปิดครั้งหน้า
+  try{localStorage.removeItem('dg5_live')}catch{}}
 function reset(){S.zone=null;S.zN=S.zOut=0;Object.assign(S,{pos:null,last:null,heading:null,target:null,speed:0,real:0,lost:false,buf:[],mv:0,overAt:-1e9,overN:0,badN:0,weak:false,fixH:false,prevV:0,lag:Infinity,stale:0,rewatch:0,muteAt:0,zs:0,hs:0,hv:null});S.stage.clear()}
 function halt(){ // ปิดทุกอย่างที่กำลังทำงาน (ใช้ตอนสลับโหมดทดลองหรือถูกปิดสิทธิ์)
   S.gen++;clearTimeout(sayT);sayT=0;stopClips();if(S.watch!=null)navigator.geolocation.clearWatch(S.watch);clearInterval(S.demo);
@@ -664,9 +675,9 @@ function parseOsm(j){
   const N=new Map(),cam=new Map(),info=new Map();
   for(const e of j.elements)if(e.type==='node'&&valid(e.lat,e.lon)){N.set(e.id,{lat:e.lat,lng:e.lon});if(e.tags?.highway==='speed_camera')cam.set(e.id,e)}
   // ความเร็วจำกัดและทิศรถที่กล้องจับอยู่ใน relation แยกจากตัวกล้อง: ทิศ = จากจุดเริ่มจับ (from) ไปยังกล้อง
-  for(const e of j.elements)if(e.type==='relation'&&Array.isArray(e.members)){const ns=e.members.filter(m=>m.type==='node'),c=ns.find(m=>cam.has(m.ref));if(!c)continue;
+  for(const e of j.elements)if(e.type==='relation'&&Array.isArray(e.members)){const ns=e.members.filter(m=>m.type==='node'),dv=ns.filter(m=>m.role==='device'&&cam.has(m.ref)),one=ns.find(m=>cam.has(m.ref));for(const c of dv.length?dv:one?[one]:[]){
     const f=ns.find(m=>m.role==='from'&&m.ref!==c.ref&&N.has(m.ref)),a=f&&N.get(f.ref),b=N.get(c.ref),d=a?dist(a,b):0;
-    const o=info.get(c.ref)||{n:0};o.n++;o.limit=o.n>1&&o.limit!==okLimit(e.tags?.maxspeed)?null:okLimit(e.tags?.maxspeed);o.dir=o.n===1&&d>=25&&d<=1000?Math.round(bearing(a,b)):null;info.set(c.ref,o)}
+    const o=info.get(c.ref)||{n:0};o.n++;o.limit=o.n>1&&o.limit!==okLimit(e.tags?.maxspeed)?null:okLimit(e.tags?.maxspeed);o.dir=o.n===1&&d>=25&&d<=1000?Math.round(bearing(a,b)):null;info.set(c.ref,o)}}
   return [...cam.values()].map(e=>{const o=info.get(e.id);return {id:'o'+e.id,lat:e.lat,lng:e.lon,limit:okLimit(e.tags.maxspeed)||o?.limit||null,dir:o?.dir??null,name:e.tags.name==='Red light camera'?'กล้องไฟแดง':e.tags.name||'กล้องตรวจจับความเร็ว'}});
 }
 let loading=false;
@@ -742,6 +753,7 @@ async function restore(f){
   try{const j=JSON.parse(await f.text());if(j?.app!=='DriveGuard')throw 0;
     const a=cleanCams(j.mine).filter(c=>!mine.some(m=>m.id===c.id||dist(m,c)<5)),t=arr(j.hist).filter(okTrip).filter(x=>!hist.some(h=>h.t0===x.t0));
     mine.push(...a);hist=[...hist,...t].sort((x,y)=>x.t0-y.t0).slice(-200);for(const h of arr(j.hidden))if(typeof h==='string')hidden.add(h);
+    if(j.cfg&&typeof j.cfg==='object'){for(const k of Object.keys(cfg))if(Object.hasOwn(j.cfg,k))cfg[k]=j.cfg[k];fixCfg();save('dg2_cfg',cfg);syncSet();applyCfg()}
     save('dg_mine',mine);save('dg5_hist',hist);save('dg2_hidden',[...hidden]);changed();toast(`กู้คืนแล้ว กล้อง ${a.length} จุด ทริป ${t.length} รายการ`)
   }catch{toast('ไฟล์นี้ไม่ใช่ไฟล์สำรองของ DriveGuard')}}
 
@@ -754,7 +766,16 @@ function applyCfg(){_cams=null;document.body.classList.toggle('mirror',cfg.mirro
   document.body.classList.toggle('sun',cfg.theme==='light');document.body.classList.toggle('mid',cfg.theme==='mid');$('meta[name=theme-color]').content=tc;
   $('#btnTheme').innerHTML=`<svg class="i"><use href="#i-${cfg.theme}"/></svg>`;$('#btnTheme').setAttribute('aria-label','โหมดจอ: '+tn);
   $('#thTabs').innerHTML=Object.entries(THEMES).map(([k,v])=>`<button data-th="${k}" aria-pressed="${k===cfg.theme}">${v[0]}</button>`).join('');renderChips();render()}
+// หน้าต่างอื่นแก้ข้อมูล: อ่านใหม่ ไม่งั้นหน้านี้จะเขียนของเก่าทับ
+function syncStore(k){
+  if(k==='dg5_hist'){hist=arr(load(k,[])).filter(okTrip);render()}
+  else if(k==='dg_mine'){mine=cleanCams(load(k,[]));changed()}
+  else if(k==='dg2_hidden'){hidden=new Set(arr(load(k,[])));changed()}}
+function takeOver(){ // หน้าต่างแรกปิดไปแล้ว: รับประวัติและทริปที่ค้างมาทำต่อ
+  S.second=false;safe('รับช่วงทริป',()=>{syncStore('dg5_hist');const T=load('dg5_live',null);if(okTrip(T)&&Math.abs(Date.now()-T.t1)<12*36e5){delete T.p;if(S.demo||S.watch==null)resume=T;else{S.trip=T;S.hold=false}}render()})}
 const now15=()=>Date.now()-Math.max(S.moveAt,S.startAt,S.openAt)<PARK;
+const SETS=[['#sDist','dist'],['#sTol','tol'],['#sVoice','voice'],['#sSrc','src'],['#sOld','old'],['#sAuto','auto'],['#sNotif','notif'],['#sFx','fx'],['#sMirror','mirror']];
+function syncSet(){for(const [id,k] of SETS){const e=$(id);e[e.type==='checkbox'?'checked':'value']=cfg[k]}}
 function handleEvents(){
   $('#btnDemo').onclick=demo;$('#btnSnd').onclick=wakeSound;$('#btnTrip').onclick=tripTap;$('#btnBak').onclick=backup;$('#btnRes').onclick=()=>$('#fileBak').click();$('#fileBak').onchange=e=>{if(e.target.files[0])restore(e.target.files[0]);e.target.value=''};$('#btnMark').onclick=mark;
   $('#chips').onclick=e=>{const b=e.target.closest('button');if(!b)return;
@@ -772,13 +793,13 @@ function handleEvents(){
   $('#btnSet').onclick=()=>open('#dlgSet');$('#btnPoints').onclick=()=>open('#dlgPoints');
   $('#gps').onclick=()=>{if(allow())showGps()};
   $('#gpRun').onclick=()=>{go(true);renderGps()};$('#info').onclick=()=>{if(!running())showGps()};setInterval(renderGps,1000);
-  $('#gpCopy').onclick=async()=>{const p=gpsProblem(),t=['DriveGuard v13 ผลตรวจ GPS',p?'ปัญหา: '+p[0]:'ไม่พบปัญหา',...(GP.rows||[]).filter(x=>x[0]!=='พิกัด').map(x=>x.join(': ')),location.protocol+' '+UA].join('\n');try{await navigator.clipboard.writeText(t);toast('คัดลอกแล้ว (ไม่รวมพิกัด)')}catch{toast('คัดลอกไม่ได้ ให้ถ่ายภาพหน้าจอแทน')}};
+  $('#gpCopy').onclick=async()=>{const p=gpsProblem(),t=['DriveGuard v14 ผลตรวจ GPS',p?'ปัญหา: '+p[0]:'ไม่พบปัญหา',...(GP.rows||[]).filter(x=>x[0]!=='พิกัด').map(x=>x.join(': ')),location.protocol+' '+UA].join('\n');try{await navigator.clipboard.writeText(t);toast('คัดลอกแล้ว (ไม่รวมพิกัด)')}catch{toast('คัดลอกไม่ได้ ให้ถ่ายภาพหน้าจอแทน')}};
   $('#btnHist').onclick=()=>open('#dlgHist');
   $('#btnHistClr').onclick=e=>{const b=e.target;if(!hist.length)return;if(!b.dataset.sure){b.dataset.sure=1;b.textContent='ยืนยันล้างทั้งหมด';setTimeout(()=>{delete b.dataset.sure;b.textContent='ล้างประวัติ'},4000);return}hist=[];save('dg5_hist',hist);delete b.dataset.sure;b.textContent='ล้างประวัติ';renderHist();render()};
   $$('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
   $$('dialog').forEach(d=>d.addEventListener('close',()=>document.body.appendChild($('#toast'))));
-  for(const [id,k] of [['#sDist','dist'],['#sTol','tol'],['#sVoice','voice'],['#sSrc','src'],['#sOld','old'],['#sAuto','auto'],['#sNotif','notif'],['#sFx','fx'],['#sMirror','mirror']]){
-    const e=$(id),ck=e.type==='checkbox';e[ck?'checked':'value']=cfg[k];e.onchange=()=>{cfg[k]=ck?e.checked:k==='src'?e.value:+e.value;save('dg2_cfg',cfg);applyCfg()}}
+  syncSet();for(const [id,k] of SETS){
+    const e=$(id),ck=e.type==='checkbox';e.onchange=()=>{cfg[k]=ck?e.checked:k==='src'?e.value:+e.value;save('dg2_cfg',cfg);applyCfg()}}
   $('#btnTest').onclick=()=>{S.tapped=S.greeted=true;unlockAudio('อีก 500 เมตร มีกล้องตรวจจับความเร็ว จำกัด 90');beep(2);if(cfg.src==='app')setTimeout(()=>say('อีก 500 เมตร มีกล้องตรวจจับความเร็ว จำกัด 90',true,['d500','cam','l90'],.44),250);
     toast(cfg.src==='app'?'ถ้าไม่ได้ยิน ให้เพิ่มเสียงสื่อและปิดโหมดเงียบ':!window.speechSynthesis?'เครื่องนี้ไม่รองรับเสียงพูด จะมีเฉพาะเสียงบี๊บ':'ถ้าได้ยินแต่เสียงบี๊บ ให้ติดตั้งเสียงภาษาไทยในตั้งค่าเครื่อง')};
   $('#btnOsm').onclick=()=>loadOsm();$('#btnAdd').onclick=addManual;$('#btnExp').onclick=exportCsv;
@@ -794,7 +815,7 @@ function handleEvents(){
     if(document.hidden){S.hiddenAt=Date.now();saveLive();return}
     S.openAt=Date.now();if(S.watch==null&&!S.demo&&!S.denied)go();
     if(S.watch!=null){if(now15())keepAwake();ac?.resume()?.catch?.(()=>{});if(Date.now()-S.hiddenAt>5000){S.rewatch=Date.now();openWatch();toast('ระหว่างที่ออกจากแอป อาจไม่มีการเตือน')}}});
-  window.addEventListener('pagehide',saveLive);
+  window.addEventListener('pagehide',saveLive);window.addEventListener('storage',e=>{if(e.key)safe('ซิงก์หน้าต่าง',()=>syncStore(e.key))});
   for(const ev of ['click','touchend'])document.addEventListener(ev,wakeSound,{passive:true});
   window.addEventListener('error',e=>fail(e.error||e.message,'ระบบ'));window.addEventListener('unhandledrejection',e=>fail(e.reason,'ระบบ'));
 }
@@ -889,7 +910,7 @@ function init(){
   const lost=load('dg5_live',null),age=okTrip(lost)?Math.abs(Date.now()-lost.t1):0;
   if(!okTrip(lost))keepTrip(null);else if(age<12*36e5)resume=lost; // แวะพัก/แอปถูกปิด: ทำต่อเลย
   else if(lost.m>200)oldTrip=lost;else keepTrip(lost);
-  $('#oldGo').onclick=()=>{const T=oldTrip;oldTrip=null;$('#dlgOld').close();if(!T)return;if(S.trip)return keepTrip(T);delete T.p;S.trip=T;S.moveT=T.t1;S.moveAt=0;saveLive();render()};
+  $('#oldGo').onclick=()=>{const T=oldTrip;oldTrip=null;$('#dlgOld').close();if(!T)return;if(S.trip){keepTrip(T);return saveLive()}delete T.p;S.trip=T;S.moveT=T.t1;S.moveAt=0;saveLive();render()};
   $('#oldEnd').onclick=()=>{const T=oldTrip;oldTrip=null;$('#dlgOld').close();keepTrip(T);if(S.trip)saveLive();render();toast('บันทึกทริปเดิมแล้ว')};
   render();
   safe('เสียง',()=>{newAc();ac.resume()?.catch?.(()=>{});loadClips()}); // บางเครื่องที่ติดตั้งแอปแล้วยอมให้เสียงดังได้เลย
@@ -897,7 +918,7 @@ function init(){
   // เคยอนุญาตแล้วเริ่มหา GPS ตั้งแต่หน้าโลโก้ ถ้ายังไม่เคย รอเข้าแอปก่อนค่อยถาม
   navigator.permissions?.query({name:'geolocation'}).then(p=>{if(p.state==='granted')go();p.onchange=()=>{if(p.state==='granted'){S.denied=false;go()}}}).catch(()=>{}); // ทริปที่ค้างเพราะแอปถูกปิดกลางทาง
   // เปิดซ้อนสองหน้าต่าง: ให้ตัวแรกบันทึกทริปตัวเดียว ไม่งั้นประวัติซ้ำ
-  const hold=()=>new Promise(()=>{}),grab=n=>navigator.locks?.request('driveguard',{ifAvailable:true},k=>{if(k)return hold();if(n)return void setTimeout(grab,1500,n-1);S.second=true;S.trip=resume=oldTrip=null;render();toast('เปิด DriveGuard ซ้อนอยู่ ปิดให้เหลือหน้าต่างเดียว');navigator.locks.request('driveguard',()=>{S.second=false;return hold()})}).catch(()=>{});grab(2);
+  const hold=()=>new Promise(()=>{}),grab=n=>navigator.locks?.request('driveguard',{ifAvailable:true},k=>{if(k)return hold();if(n)return void setTimeout(grab,1500,n-1);S.second=true;S.trip=resume=oldTrip=null;render();toast('เปิด DriveGuard ซ้อนอยู่ ปิดให้เหลือหน้าต่างเดียว');navigator.locks.request('driveguard',()=>{takeOver();return hold()})}).catch(()=>{});grab(2);
   installable();
   // sw.js เป็นไฟล์เสริม: เบราว์เซอร์บังคับให้แยกไฟล์ ถ้าไม่มีก็ใช้งานได้ แค่เปิดแอปตอนไม่มีเน็ตไม่ได้
   const had=!!navigator.serviceWorker?.controller;navigator.serviceWorker?.addEventListener('controllerchange',()=>{if(had&&!running())toast('มีเวอร์ชันใหม่แล้ว ปิดแล้วเปิดแอปอีกครั้ง')});
